@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>建築照明配電與多級數量統計管理系統 (安全修改版)</title>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #2c3e50;
+            --secondary-color: #34495e;
+            --accent-color: #16a085;
+            --danger-color: #e74c3c;
+            --save-color: #2980b9;
+            --bg-color: #f4f6f7;
+            --border-color: #bdc3c7;
+            --text-color: #2c3e50;
+            --table-header-bg: #eaeded;
+        }
+
+        * { box-sizing: border-box; font-family: Arial, "PingFang TC", "Microsoft JhengHei", sans-serif; }
+        body { background-color: var(--bg-color); color: var(--text-color); margin: 0; padding: 20px; font-size: 14px; }
+        .container { max-width: 1500px; margin: 0 auto; background: #ffffff; padding: 25px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.08); }
+        h1 { text-align: center; color: var(--primary-color); margin-bottom: 25px; border-bottom: 3px solid var(--accent-color); padding-bottom: 10px; font-size: 24px; }
+        h2 { color: var(--secondary-color); font-size: 15px; margin-top: 0; margin-bottom: 15px; border-left: 4px solid var(--accent-color); padding-left: 8px; display: flex; justify-content: space-between; align-items: center; }
+        
+        .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 20px; }
+        .card { background: #fdfefe; border: 1px solid var(--border-color); border-radius: 6px; padding: 15px; }
+        .form-group { margin-bottom: 12px; }
+        .form-row { display: flex; gap: 8px; align-items: center; }
+        
+        label { display: block; font-size: 12px; font-weight: bold; margin-bottom: 5px; color: var(--secondary-color); }
+        select, input[type="text"], input[type="number"] { width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; font-size: 13px; }
+        input[type="number"] { text-align: right; }
+        
+        .btn { background-color: var(--accent-color); color: white; border: none; padding: 8px 12px; border-radius: 4px; cursor: pointer; font-size: 13px; white-space: nowrap; transition: background-color 0.15s; }
+        .btn:hover { background-color: #117a65; }
+        .btn-danger { background-color: var(--danger-color); padding: 5px 10px; font-size: 12px; }
+        .btn-danger:hover { background-color: #c0392b; }
+        .btn-save { background-color: var(--save-color); padding: 5px 10px; font-size: 12px; }
+        .btn-save:hover { background-color: #1f618d; }
+        .btn-export { background-color: #2e4053; font-size: 14px; padding: 12px 25px; font-weight: bold; width: 100%; margin-bottom: 25px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .btn-export:hover { background-color: #1a252f; }
+
+        table { width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 13px; background: #fff; }
+        th, td { border: 1px solid var(--border-color); padding: 8px 10px; text-align: left; }
+        th { background-color: var(--table-header-bg); color: var(--primary-color); font-weight: bold; }
+        tr:nth-child(even) { background-color: #f9f9f9; }
+        
+        .text-right { text-align: right; }
+        .text-center { text-align: center; }
+        .status-bar { background-color: #eaf2f8; border: 1px solid #a9cce3; padding: 12px 15px; border-radius: 4px; margin-bottom: 20px; font-size: 13px; color: #2471a3; display: flex; justify-content: space-between; align-items: center; }
+        .summary-section { margin-top: 35px; border-top: 2px dashed var(--border-color); padding-top: 20px; }
+        .summary-title { font-size: 15px; font-weight: bold; color: #2c3e50; margin-bottom: 10px; background: #eaecee; padding: 6px 12px; border-radius: 4px; }
+        .catalog-table th { background-color: #edbb99; }
+        .edit-input { width: 100%; padding: 4px; border: 1px solid #3498db; border-radius: 3px; font-size: 12px; background-color: #f4f6f7; }
+        .edit-input:focus { background-color: #fff; border-color: #2980b9; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>建築照明配電與多級數量統計管理系統 (安全修改版)</h1>
+    
+    <div class="status-bar" id="statusBar">
+        <div><strong>當前操作路徑：</strong> <span id="currentPathText">載入中...</span></div>
+        <button class="btn btn-export" onclick="exportToExcelWithSheets()" style="width:auto; margin:0;">📊 匯出依配電盤分頁之 Excel 報表</button>
+    </div>
+
+    <div class="grid-4">
+        <div class="card">
+            <h2>1. 場域棟別 (Building)</h2>
+            <div class="form-group">
+                <select id="buildingSelect" onchange="handleBuildingChange()"></select>
+            </div>
+            <div class="form-row">
+                <input type="text" id="newBuildingInput" placeholder="自訂棟別代號">
+                <button class="btn" onclick="addBuilding()">新增</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>2. 樓層範圍 (Floor)</h2>
+            <div class="form-group">
+                <select id="floorSelect" onchange="handleFloorChange()"></select>
+            </div>
+            <div class="form-row">
+                <input type="text" id="newFloorInput" placeholder="自訂樓層">
+                <button class="btn" onclick="addFloor()">新增</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>3. 配電盤 (Panelboard)</h2>
+            <div class="form-group">
+                <select id="panelSelect" onchange="handlePanelChange()"></select>
+            </div>
+            <div class="form-row">
+                <input type="text" id="newPanelInput" placeholder="自訂配電盤名">
+                <button class="btn" onclick="addPanel()">新增</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>4. 分路迴路 (Circuit)</h2>
+            <div class="form-group">
+                <select id="circuitSelect" onchange="handleCircuitChange()"></select>
+            </div>
+            <div class="form-row">
+                <input type="text" id="newCircuitInput" placeholder="自訂迴路代號 (如CH1)">
+                <button class="btn" onclick="addCircuit()">新增</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 20px;">
+        <h2>5. 燈具規格庫維護 (新增型號種類)</h2>
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: 10px; align-items: flex-end;">
+            <div class="form-group"><label>燈具代號</label><input type="text" id="fixCode" placeholder="如: LTG_A"></div>
+            <div class="form-group"><label>製造商 / 廠牌</label><input type="text" id="fixMfg" placeholder="如: SYLSTAR"></div>
+            <div class="form-group"><label>消耗功率 (W)</label><input type="number" id="fixPower" min="0" step="0.1" placeholder="如: 72"></div>
+            <div class="form-group"><label>形式 / 規格描述</label><input type="text" id="fixFormat" placeholder="如: LED 嵌燈"></div>
+            <button class="btn" onclick="addFixtureToCatalog()" style="margin-bottom: 12px;">新增型號</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2 id="gridTitle">6. 燈具設計數量鍵入網格</h2>
+        <table id="takeoffGridTable">
+            <thead>
+                <tr>
+                    <th>燈具代號</th>
+                    <th>製造商 / 廠牌</th>
+                    <th>形式 / 規格描述</th>
+                    <th class="text-right">消耗功率 (W)</th>
+                    <th class="text-center" style="width: 220px;">當前迴路連接數量 (台/組)</th>
+                </tr>
+            </thead>
+            <tbody id="takeoffGridBody"></tbody>
+        </table>
+    </div>
+
+    <div class="summary-section">
+        <h2>7. 工程動態數據彙整總表區</h2>
+        
+        <div>
+            <div class="summary-title" id="panelSumTitle">【配電盤分路負載明細表】</div>
+            <table id="panelSummaryTable">
+                <thead><tr><th>迴路代號</th><th>燈具代號</th><th>廠牌規格</th><th class="text-right">單瓦數(W)</th><th class="text-right">設計數量</th><th class="text-right">小計容量(W)</th></tr></thead>
+                <tbody id="panelSummaryBody"></tbody>
+            </table>
+        </div>
+
+        <div>
+            <div class="summary-title" id="buildingSumTitle">【場域棟別總量表】</div>
+            <table id="buildingSummaryTable">
+                <thead><tr><th>燈具代號</th><th>廠牌與形式</th><th class="text-right">功率(W)</th><th class="text-right">全棟總數量</th><th class="text-right">總負荷(W)</th></tr></thead>
+                <tbody id="buildingSummaryBody"></tbody>
+            </table>
+        </div>
+
+        <div>
+            <div class="summary-title">【全案工程最終採購統計總表 (Grand Total)】</div>
+            <table id="globalSummaryTable">
+                <thead><tr><th>燈具代號</th><th>廠牌與形式</th><th class="text-right">功率(W)</th><th class="text-right">全案總數量</th><th class="text-right">總負荷(W)</th></tr></thead>
+                <tbody id="globalSummaryBody"></tbody>
+            </table>
+        </div>
+
+        <div>
+            <div class="summary-title" style="background:#edbb99; color:#512e5f;">【全域燈具主資料庫管理維護 — 可直接於欄位內修改規格或進行刪除】</div>
+            <table class="catalog-table">
+                <thead>
+                    <tr>
+                        <th style="width: 150px;">燈具代號 (不可改)</th>
+                        <th>製造商 / 廠牌</th>
+                        <th>形式規格描述</th>
+                        <th style="width: 120px;" class="text-right">功率 (W)</th>
+                        <th style="width: 180px;" class="text-center">規格控制操作</th>
+                    </tr>
+                </thead>
+                <tbody id="catalogCatalogBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 預載八大特定棟別與基本結構
+    const initHierarchy = {
+        'DS商場': {}, 'EH展演': {}, 'GY健身房': {}, 'HT旅館': {}, 'ID資訊': {}, 'PA大公': {}, 'WR倉儲': {},
+        'OF辦公': {
+            '15F': { 'EL-OF-15~23-1': ['CH1', 'CH2'], 'EL-OF-15~23-2': ['CH1'] },
+            '16F': { 'EL-OF-16-1': ['CH1'] }
+        }
+    };
+
+    // 預載基本主燈具規格庫
+    const initCatalog = [
+        { code: 'LCM', manufacturer: '本案規格', power: 100, format: '控制模組 / LCM' },
+        { code: 'LTG_A', manufacturer: 'SYLSTAR', power: 72, format: 'LED AR111 *3 天花嵌燈' },
+        { code: 'LTG_B', manufacturer: 'SYLSTAR', power: 26, format: 'LED COB 筒燈' },
+        { code: 'LTG_C', manufacturer: 'SYLSTAR', power: 13, format: 'LED COB 嵌燈' },
+        { code: 'LTG_D', manufacturer: 'SYLSTAR', power: 12, format: 'LED 2835 流線燈' }
+    ];
+
+    let catalog = [];
+    let hierarchy = {};
+    let quantities = {}; 
+
+    let currentBuilding = 'OF辦公';
+    let currentFloor = '15F';
+    let currentPanel = 'EL-OF-15~23-1';
+    let currentCircuit = 'CH1';
+
+    window.onload = function() {
+        catalog = JSON.parse(localStorage.getItem('pro_lit_catalog')) || initCatalog;
+        hierarchy = JSON.parse(localStorage.getItem('pro_lit_hierarchy')) || initHierarchy;
+        quantities = JSON.parse(localStorage.getItem('pro_lit_quantities')) || {};
+        
+        maintainStructureSafety();
+        refreshUI();
+    };
+
+    function saveState() {
+        localStorage.setItem('pro_lit_catalog', JSON.stringify(catalog));
+        localStorage.setItem('pro_lit_hierarchy', JSON.stringify(hierarchy));
+        localStorage.setItem('pro_lit_quantities', JSON.stringify(quantities));
+    }
+
+    function maintainStructureSafety() {
+        const bList = Object.keys(hierarchy);
+        if(bList.length === 0) { hierarchy['OF辦公'] = {}; bList.push('OF辦公'); }
+        if(!hierarchy[currentBuilding]) currentBuilding = bList[0];
+
+        const fList = Object.keys(hierarchy[currentBuilding]);
+        if(fList.length === 0) { hierarchy[currentBuilding]['15F'] = {}; fList.push('15F'); }
+        if(!hierarchy[currentBuilding][currentFloor]) currentFloor = fList[0];
+
+        const pList = Object.keys(hierarchy[currentBuilding][currentFloor]);
+        if(pList.length === 0) { hierarchy[currentBuilding][currentFloor]['EL-OF-盤1'] = []; pList.push('EL-OF-盤1'); }
+        if(!hierarchy[currentBuilding][currentFloor][currentPanel]) currentPanel = pList[0];
+
+        const cList = hierarchy[currentBuilding][currentFloor][currentPanel];
+        if(cList.length === 0) { cList.push('CH1'); }
+        if(!cList.includes(currentCircuit)) currentCircuit = cList[0];
+    }
+
+    function refreshUI() {
+        document.getElementById('currentPathText').innerText = `${currentBuilding} ➔ ${currentFloor} ➔ ${currentPanel} ➔ 迴路 [${currentCircuit}]`;
+        document.getElementById('gridTitle').innerText = `6. 當前數量鍵入網格 — 盤 [${currentPanel}] ➔ 迴路 [${currentCircuit}]`;
+        document.getElementById('panelSumTitle').innerText = `【配電盤分路負載明細表】— 盤別: ${currentPanel}`;
+        document.getElementById('buildingSumTitle').innerText = `【場域棟別總量表】— 棟別: ${currentBuilding}`;
+
+        renderSelectors();
+        renderEntryGrid();
+        calculateSummaries();
+        renderCatalogManager();
+    }
+
+    function renderSelectors() {
+        const bSel = document.getElementById('buildingSelect'); bSel.innerHTML = '';
+        Object.keys(hierarchy).forEach(b => bSel.add(new Option(b, b, b===currentBuilding, b===currentBuilding)));
+
+        const fSel = document.getElementById('floorSelect'); fSel.innerHTML = '';
+        Object.keys(hierarchy[currentBuilding] || {}).forEach(f => fSel.add(new Option(f, f, f===currentFloor, f===currentFloor)));
+
+        const pSel = document.getElementById('panelSelect'); pSel.innerHTML = '';
+        Object.keys(hierarchy[currentBuilding][currentFloor] || {}).forEach(p => pSel.add(new Option(p, p, p===currentPanel, p===currentPanel)));
+
+        const cSel = document.getElementById('circuitSelect'); cSel.innerHTML = '';
+        (hierarchy[currentBuilding][currentFloor][currentPanel] || []).forEach(c => cSel.add(new Option(c, c, c===currentCircuit, c===currentCircuit)));
+    }
+
+    function renderEntryGrid() {
+        const tbody = document.getElementById('takeoffGridBody'); tbody.innerHTML = '';
+        
+        if(!quantities[currentBuilding]) quantities[currentBuilding] = {};
+        if(!quantities[currentBuilding][currentFloor]) quantities[currentBuilding][currentFloor] = {};
+        if(!quantities[currentBuilding][currentFloor][currentPanel]) quantities[currentBuilding][currentFloor][currentPanel] = {};
+        if(!quantities[currentBuilding][currentFloor][currentPanel][currentCircuit]) quantities[currentBuilding][currentFloor][currentPanel][currentCircuit] = {};
+
+        const pathQty = quantities[currentBuilding][currentFloor][currentPanel][currentCircuit];
+
+        catalog.forEach(item => {
+            const val = pathQty[item.code] !== undefined ? pathQty[item.code] : 0;
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><strong>${item.code}</strong></td>
+                <td>${item.manufacturer}</td>
+                <td>${item.format}</td>
+                <td class="text-right">${item.power} W</td>
+                <td class="text-center">
+                    <input type="number" min="0" value="${val}" oninput="updateVal('${item.code}', this.value)">
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    function updateVal(code, val) {
+        let num = parseInt(val, 10);
+        if(isNaN(num) || num < 0) num = 0;
+        quantities[currentBuilding][currentFloor][currentPanel][currentCircuit][code] = num;
+        saveState();
+        calculateSummaries(); 
+    }
+
+    function handleBuildingChange() { currentBuilding = document.getElementById('buildingSelect').value; maintainStructureSafety(); refreshUI(); }
+    function handleFloorChange() { currentFloor = document.getElementById('floorSelect').value; maintainStructureSafety(); refreshUI(); }
+    function handlePanelChange() { currentPanel = document.getElementById('panelSelect').value; maintainStructureSafety(); refreshUI(); }
+    function handleCircuitChange() { currentCircuit = document.getElementById('circuitSelect').value; maintainStructureSafety(); refreshUI(); }
+
+    function addBuilding() {
+        const name = document.getElementById('newBuildingInput').value.trim();
+        if(!name || hierarchy[name]) return;
+        hierarchy[name] = {}; currentBuilding = name;
+        document.getElementById('newBuildingInput').value = '';
+        maintainStructureSafety(); saveState(); refreshUI();
+    }
+    function addFloor() {
+        const name = document.getElementById('newFloorInput').value.trim();
+        if(!name || hierarchy[currentBuilding][name]) return;
+        hierarchy[currentBuilding][name] = {}; currentFloor = name;
+        document.getElementById('newFloorInput').value = '';
+        maintainStructureSafety(); saveState(); refreshUI();
+    }
+    function addPanel() {
+        const name = document.getElementById('newPanelInput').value.trim();
+        if(!name || hierarchy[currentBuilding][currentFloor][name]) return;
+        hierarchy[currentBuilding][currentFloor][name] = []; currentPanel = name;
+        document.getElementById('newPanelInput').value = '';
+        maintainStructureSafety(); saveState(); refreshUI();
+    }
+    function addCircuit() {
+        const name = document.getElementById('newCircuitInput').value.trim();
+        if(!name || hierarchy[currentBuilding][currentFloor][currentPanel].includes(name)) return;
+        hierarchy[currentBuilding][currentFloor][currentPanel].push(name); currentCircuit = name;
+        document.getElementById('newCircuitInput').value = '';
+        maintainStructureSafety(); saveState(); refreshUI();
+    }
+
+    function addFixtureToCatalog() {
+        const code = document.getElementById('fixCode').value.trim();
+        const mfg = document.getElementById('fixMfg').value.trim() || '自訂';
+        const power = parseFloat(document.getElementById('fixPower').value) || 0;
+        const format = document.getElementById('fixFormat').value.trim() || '自訂規格';
+        if(!code || catalog.some(x=>x.code===code)) { alert('代號無效或重複'); return; }
+        catalog.push({code, manufacturer: mfg, power, format});
+        document.getElementById('fixCode').value = ''; document.getElementById('fixMfg').value = ''; document.getElementById('fixPower').value = ''; document.getElementById('fixFormat').value = '';
+        saveState(); refreshUI();
+    }
+
+    // --- 燈具主資料規格修改與刪除核心控制機制 ---
+    function renderCatalogManager() {
+        const tbody = document.getElementById('catalogCatalogBody'); tbody.innerHTML = '';
+        catalog.forEach((x, index) => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><strong>${x.code}</strong></td>
+                <td><input type="text" class="edit-input" id="editMfg_${index}" value="${x.manufacturer}"></td>
+                <td><input type="text" class="edit-input" id="editFormat_${index}" value="${x.format}"></td>
+                <td><input type="number" class="edit-input text-right" id="editPower_${index}" step="0.1" value="${x.power}"></td>
+                <td class="text-center">
+                    <button class="btn btn-save" onclick="saveCatalogItemChanges(${index})">儲存修改</button>
+                    <button class="btn btn-danger" onclick="deleteCatalogItem('${x.code}')">刪除型號</button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    // 儲存由輸入框修改後的燈具主資料規格
+    function saveCatalogItemChanges(index) {
+        const target = catalog[index];
+        const newMfg = document.getElementById(`editMfg_${index}`).value.trim();
+        const newFormat = document.getElementById(`editFormat_${index}`).value.trim();
+        const newPower = parseFloat(document.getElementById(`editPower_${index}`).value);
+
+        if(!newMfg || newFormat === '' || isNaN(newPower) || newPower < 0) {
+            alert('修改資料有誤，請確認規格欄位皆正確填寫。');
+            return;
+        }
+
+        // 更新全域主庫規格
+        target.manufacturer = newMfg;
+        target.format = newFormat;
+        target.power = newPower;
+
+        saveState();
+        refreshUI();
+        alert(`燈具 [${target.code}] 規格已成功更新，全案報表數據已自動重新計算！`);
+    }
+
+    // 刪除特定型號種類
+    function deleteCatalogItem(code) {
+        if(!confirm(`確認要將燈具代號 [${code}] 從規格庫中完全刪除嗎？全案各樓層、各配電盤已填入的此燈具數量皆會一併被抹除！`)) return;
+        catalog = catalog.filter(x => x.code !== code);
+        
+        // 抹除全案數量樹中的對應項
+        Object.keys(quantities).forEach(b => {
+            Object.keys(quantities[b] || {}).forEach(f => {
+                Object.keys(quantities[b][f] || {}).forEach(p => {
+                    Object.keys(quantities[b][f][p] || {}).forEach(c => {
+                        if(quantities[b][f][p][c]) delete quantities[b][f][p][c][code];
+                    });
+                });
+            });
+        });
+        saveState(); refreshUI();
+    }
+
+    // --- 三級交叉統計核心運算引擎 ---
+    function calculateSummaries() {
+        let pSums = []; 
+        let bSums = {}; 
+        let gSums = {}; 
+
+        catalog.forEach(x => { bSums[x.code] = 0; gSums[x.code] = 0; });
+
+        Object.keys(hierarchy).forEach(b => {
+            Object.keys(hierarchy[b] || {}).forEach(f => {
+                Object.keys(hierarchy[b][f] || {}).forEach(p => {
+                    (hierarchy[b][f][p] || []).forEach(c => {
+                        catalog.forEach(item => {
+                            let q = 0;
+                            if(quantities[b] && quantities[b][f] && quantities[b][f][p] && quantities[b][f][p][c] && quantities[b][f][p][c][item.code]) {
+                                q = quantities[b][f][p][c][item.code];
+                            }
+                            if(q <= 0) return;
+
+                            gSums[item.code] += q;
+                            if(b === currentBuilding) bSums[item.code] += q;
+                            if(b === currentBuilding && f === currentFloor && p === currentPanel) {
+                                pSums.push({ circuit: c, code: item.code, spec: `${item.manufacturer} / ${item.format}`, power: item.power, qty: q, totalW: q * item.power });
+                            }
+                        });
+                    });
+                });
+            });
+        });
+
+        // 1. 渲染盤明細表
+        const pBody = document.getElementById('panelSummaryBody'); pBody.innerHTML = '';
+        let pTQ = 0, pTW = 0;
+        pSums.forEach(x => {
+            pTQ += x.qty; pTW += x.totalW;
+            pBody.innerHTML += `<tr><td>${x.circuit}</td><td><strong>${x.code}</strong></td><td>${x.spec}</td><td class="text-right">${x.power} W</td><td class="text-right">${x.qty}</td><td class="text-right">${x.totalW.toLocaleString()} W</td></tr>`;
+        });
+        if(pTQ > 0) pBody.innerHTML += `<tr style="font-weight:bold; background:#eaeded;"><td colspan="4" class="text-right">合計：</td><td class="text-right">${pTQ}</td><td class="text-right">${pTW.toLocaleString()} W</td></tr>`;
+        else pBody.innerHTML = '<tr><td colspan="6" class="text-center">目前無任何迴路數據</td></tr>';
+
+        // 2. 渲染棟總表
+        const bBody = document.getElementById('buildingSummaryBody'); bBody.innerHTML = '';
+        let bTQ = 0, bTW = 0;
+        catalog.forEach(item => {
+            let q = bSums[item.code]; if(q <= 0) return;
+            bTQ += q; bTW += (q * item.power);
+            bBody.innerHTML += `<tr><td><strong>${item.code}</strong></td><td>${item.manufacturer} - ${item.format}</td><td class="text-right">${item.power} W</td><td class="text-right">${q}</td><td class="text-right">${(q * item.power).toLocaleString()} W</td></tr>`;
+        });
+        if(bTQ > 0) bBody.innerHTML += `<tr style="font-weight:bold; background:#eaeded;"><td colspan="3" class="text-right">合計：</td><td class="text-right">${bTQ}</td><td class="text-right">${bTW.toLocaleString()} W</td></tr>`;
+        else bBody.innerHTML = '<tr><td colspan="5" class="text-center">尚無任何數量登錄</td></tr>';
+
+        // 3. 渲染全案總表
+        const gBody = document.getElementById('globalSummaryBody'); gBody.innerHTML = '';
+        let gTQ = 0, gTW = 0;
+        catalog.forEach(item => {
+            let q = gSums[item.code]; if(q <= 0) return;
+            gTQ += q; gTW += (q * item.power);
+            gBody.innerHTML += `<tr><td><strong>${item.code}</strong></td><td>${item.manufacturer} - ${item.format}</td><td class="text-right">${item.power} W</td><td class="text-right">${q}</td><td class="text-right">${(q * item.power).toLocaleString()} W</td></tr>`;
+        });
+        if(gTQ > 0) gBody.innerHTML += `<tr style="font-weight:bold; background:#eaeded;"><td colspan="3" class="text-right">合計：</td><td class="text-right">${gTQ}</td><td class="text-right">${gTW.toLocaleString()} W</td></tr>`;
+        else gBody.innerHTML = '<tr><td colspan="5" class="text-center">全案尚無任何數量登錄</td></tr>';
+    }
+
+    // --- EXCEL 依配電盤分頁自動產生引擎 ---
+    function exportToExcelWithSheets() {
+        const wb = XLSX.utils.book_new();
+
+        // 頁籤 1: 建立全案總表
+        let globalData = [["照明系統全案工程量採購總表 (Grand Total)"], [], ["燈具代號", "製造商/廠牌", "規格形式描述", "消耗功率 (W)", "全案點驗總數量", "總負荷容量 (W)"]];
+        let globalSums = {};
+        catalog.forEach(x => globalSums[x.code] = 0);
+
+        Object.keys(hierarchy).forEach(b => {
+            Object.keys(hierarchy[b] || {}).forEach(f => {
+                Object.keys(hierarchy[b][f] || {}).forEach(p => {
+                    (hierarchy[b][f][p] || []).forEach(c => {
+                        catalog.forEach(item => {
+                            if(quantities[b] && quantities[b][f] && quantities[b][f][p] && quantities[b][f][p][c] && quantities[b][f][p][c][item.code]) {
+                                globalSums[item.code] += quantities[b][f][p][c][item.code];
+                            }
+                        });
+                    });
+                });
+            });
+        });
+
+        catalog.forEach(item => {
+            let q = globalSums[item.code];
+            if(q > 0) globalData.push([item.code, item.manufacturer, item.format, item.power, q, q * item.power]);
+        });
+        
+        const wsGlobal = XLSX.utils.aoa_to_sheet(globalData);
+        XLSX.utils.book_append_sheet(wb, wsGlobal, "全案工程總表");
+
+        // 依盤自動建立對應分頁工作表
+        Object.keys(hierarchy).forEach(b => {
+            Object.keys(hierarchy[b] || {}).forEach(f => {
+                Object.keys(hierarchy[b][f] || {}).forEach(p => {
+                    
+                    let panelSheetData = [
+                        [`配電盤照明負載明細表 — 盤名: ${p}`],
+                        [`所屬場域棟別: ${b}`, `所屬樓層: ${f}`],
+                        [],
+                        ["分路迴路代號", "燈具代號", "廠牌與形式規格", "單一功率 (W)", "設計裝設數量", "迴路總負荷 (W)"]
+                    ];
+
+                    (hierarchy[b][f][p] || []).forEach(c => {
+                        catalog.forEach(item => {
+                            let qty = 0;
+                            if(quantities[b] && quantities[b][f] && quantities[b][f][p] && quantities[b][f][p][c] && quantities[b][f][p][c][item.code]) {
+                                qty = quantities[b][f][p][c][item.code];
+                            }
+                            if(qty > 0) {
+                                panelSheetData.push([c, item.code, `${item.manufacturer} ${item.format}`, item.power, qty, qty * item.power]);
+                            }
+                        });
+                    });
+
+                    const wsPanel = XLSX.utils.aoa_to_sheet(panelSheetData);
+                    let sheetName = `${b}_${f}_${p}`.replace(/[:\\/?*\[\]]/g, "_").substring(0, 31);
+                    XLSX.utils.book_append_sheet(wb, wsPanel, sheetName);
+                });
+            });
+        });
+
+        XLSX.writeFile(wb, `照明系統配電計算與數量統計報表_${new Date().toISOString().slice(0,10)}.xlsx`);
+    }
+</script>
+
+</body>
+</html>
